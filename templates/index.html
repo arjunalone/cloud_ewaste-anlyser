@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>E-Waste Neural Classifier</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;600;700&display=swap');
+
+        :root {
+            --bg-base: #0a0a0a;
+            --primary-accent: #00ff88;
+            --secondary-accent: #00d4ff;
+            --card-bg: rgba(15, 15, 20, 0.6);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --text-primary: #ffffff;
+            --text-secondary: #94a3b8;
+            --error-color: #ff3366;
+            
+            --cat-hazardous: #ff3366;
+            --cat-electronics: #00d4ff;
+            --cat-appliance: #ff9900;
+            --cat-component: #bb86fc;
+            --cat-general: #00ff88;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background-color: var(--bg-base);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        #particle-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        .header {
+            text-align: center;
+            margin: 3rem 0 2rem;
+            position: relative;
+            z-index: 10;
+        }
+
+        .logo-container {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 0.5rem;
+        }
+
+        .logo-icon {
+            width: 48px;
+            height: 48px;
+            color: var(--primary-accent);
+            filter: drop-shadow(0 0 10px rgba(0, 255, 136, 0.6));
+            animation: pulse-glow 3s infinite alternate;
+        }
+
+        h1 {
+            font-size: 3rem;
+            font-weight: 700;
+            background: linear-gradient(to right, var(--primary-accent), var(--secondary-accent));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 0 15px rgba(0, 255, 136, 0.3));
+            letter-spacing: -1px;
+        }
+
+        .subtitle {
+            color: var(--text-secondary);
+            font-size: 1.1rem;
+            animation: fade-in-up 1s ease-out;
+        }
+
+        .container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2.5rem;
+            max-width: 1100px;
+            width: 100%;
+            padding: 0 2rem 4rem;
+            z-index: 10;
+        }
+
+        @media (max-width: 850px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .glass-card {
+            background: var(--card-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 2.5rem;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.5), inset 0 0 20px rgba(255,255,255,0.02);
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+
+        .glass-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.6), inset 0 0 20px rgba(0,255,136,0.05);
+            border-color: rgba(0, 255, 136, 0.2);
+        }
+
+        .card-glow {
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle at center, rgba(0,255,136,0.03) 0%, transparent 50%);
+            pointer-events: none;
+            z-index: 0;
+            animation: rotate-glow 15s linear infinite;
+        }
+
+        .card-content {
+            position: relative;
+            z-index: 1;
+        }
+
+        h2 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .upload-zone {
+            border: 2px dashed rgba(255, 255, 255, 0.15);
+            border-radius: 12px;
+            padding: 2.5rem 1rem;
+            text-align: center;
+            cursor: pointer;
+            margin-bottom: 1.5rem;
+            transition: all 0.3s ease;
+            background: rgba(0,0,0,0.2);
+            position: relative;
+        }
+
+        .upload-zone:hover, .upload-zone.dragover {
+            border-color: var(--primary-accent);
+            background: rgba(0, 255, 136, 0.05);
+            box-shadow: 0 0 20px rgba(0, 255, 136, 0.15) inset;
+        }
+
+        .upload-zone.dragover {
+            animation: pulse-border 1.5s infinite;
+        }
+
+        .upload-icon {
+            width: 40px;
+            height: 40px;
+            color: var(--text-secondary);
+            margin-bottom: 15px;
+            transition: color 0.3s, transform 0.3s;
+        }
+
+        .upload-zone:hover .upload-icon {
+            color: var(--primary-accent);
+            transform: translateY(-5px);
+        }
+
+        #file-input {
+            display: none;
+        }
+
+        .preview-container {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            animation: snap-in 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        .preview-image {
+            max-width: 100%;
+            max-height: 220px;
+            border-radius: 10px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.5);
+            border: 1px solid rgba(255,255,255,0.1);
+            object-fit: cover;
+        }
+
+        .remove-btn {
+            margin-top: 12px;
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            font-family: inherit;
+            cursor: pointer;
+            transition: color 0.2s;
+        }
+
+        .remove-btn:hover {
+            color: var(--error-color);
+        }
+
+        .btn-glow {
+            background: linear-gradient(135deg, var(--primary-accent), #00b3ff);
+            color: #000;
+            border: none;
+            padding: 1rem 2rem;
+            border-radius: 8px;
+            font-weight: 700;
+            font-family: inherit;
+            font-size: 1.1rem;
+            cursor: pointer;
+            width: 100%;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0, 255, 136, 0.3);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .btn-glow::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 5px;
+            height: 5px;
+            background: rgba(255, 255, 255, 0.5);
+            opacity: 0;
+            border-radius: 100%;
+            transform: scale(1, 1) translate(-50%);
+            transform-origin: 50% 50%;
+        }
+
+        .btn-glow:active::after {
+            animation: ripple 0.6s ease-out;
+        }
+
+        .btn-glow:hover:not(:disabled) {
+            box-shadow: 0 8px 25px rgba(0, 255, 136, 0.5);
+            transform: translateY(-2px);
+        }
+
+        .btn-glow:disabled {
+            background: #2a2a35;
+            color: #666;
+            box-shadow: none;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Circular Progress */
+        .progress-container {
+            display: none;
+            justify-content: center;
+            align-items: center;
+            margin: 1.5rem 0;
+            flex-direction: column;
+        }
+
+        .circular-chart {
+            display: block;
+            margin: 0 auto;
+            max-width: 80%;
+            max-height: 200px;
+        }
+        
+        .circle-bg {
+            fill: none;
+            stroke: rgba(255,255,255,0.1);
+            stroke-width: 3.8;
+        }
+        
+        .circle {
+            fill: none;
+            stroke-width: 2.8;
+            stroke-linecap: round;
+            stroke: var(--primary-accent);
+            stroke-dasharray: 100, 100;
+            stroke-dashoffset: 100;
+            animation: spin 2s linear infinite, stroke-spin 1.5s ease-in-out infinite alternate;
+            transform-origin: center;
+        }
+
+        .result-section {
+            display: none;
+            margin-top: 1.5rem;
+            animation: slide-up-fade 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            background: rgba(0,0,0,0.3);
+            padding: 1.5rem;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .result-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 1rem;
+        }
+
+        .category-name {
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin-bottom: 5px;
+        }
+
+        .waste-badge {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            display: inline-block;
+        }
+
+        .conf-wrapper {
+            margin-top: 1.5rem;
+        }
+
+        .conf-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+        }
+
+        .conf-track {
+            height: 8px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 4px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .conf-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, var(--primary-accent), var(--secondary-accent));
+            border-radius: 4px;
+            transition: width 1s cubic-bezier(0.22, 1, 0.36, 1);
+            position: relative;
+        }
+        
+        .conf-fill::after {
+            content: '';
+            position: absolute;
+            top: 0; right: 0; bottom: 0; left: 0;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+            animation: shine 2s infinite;
+        }
+
+        .disposal-tip {
+            margin-top: 1.5rem;
+            padding: 12px;
+            background: rgba(255,255,255,0.03);
+            border-left: 3px solid var(--primary-accent);
+            border-radius: 0 6px 6px 0;
+            font-size: 0.9rem;
+            color: #cbd5e1;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        /* Analytics Section */
+        .total-counter {
+            font-size: 3rem;
+            font-weight: 700;
+            line-height: 1;
+            margin-bottom: 5px;
+            background: linear-gradient(to right, #fff, #94a3b8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .total-label {
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            font-size: 0.8rem;
+            letter-spacing: 1px;
+            margin-bottom: 2rem;
+            display: block;
+        }
+
+        .chart-container {
+            display: flex;
+            flex-direction: column;
+            gap: 1.2rem;
+            margin-bottom: 2rem;
+            max-height: 350px;
+            overflow-y: auto;
+            padding-right: 10px;
+        }
+        
+        .chart-container::-webkit-scrollbar {
+            width: 6px;
+        }
+        .chart-container::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.1);
+            border-radius: 3px;
+        }
+
+        .bar-row {
+            opacity: 0;
+            transform: translateX(-20px);
+            animation: slide-in-right 0.5s forwards;
+        }
+
+        .bar-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+            font-size: 0.95rem;
+        }
+
+        .bar-count {
+            color: var(--text-secondary);
+            font-weight: 600;
+        }
+
+        .bar-track {
+            height: 12px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+
+        .bar-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 6px;
+            transition: width 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+            position: relative;
+        }
+
+        .btn-outline {
+            background: transparent;
+            border: 1px solid rgba(255,255,255,0.15);
+            color: var(--text-primary);
+            padding: 0.75rem;
+            border-radius: 8px;
+            font-family: inherit;
+            cursor: pointer;
+            width: 100%;
+            transition: all 0.2s;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-outline:hover {
+            border-color: var(--secondary-accent);
+            color: var(--secondary-accent);
+            background: rgba(0, 212, 255, 0.05);
+        }
+
+        /* Animations */
+        @keyframes pulse-glow {
+            0% { filter: drop-shadow(0 0 10px rgba(0, 255, 136, 0.4)); transform: scale(1); }
+            100% { filter: drop-shadow(0 0 20px rgba(0, 255, 136, 0.8)); transform: scale(1.05); }
+        }
+
+        @keyframes fade-in-up {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes pulse-border {
+            0% { border-color: rgba(0, 255, 136, 0.2); }
+            50% { border-color: rgba(0, 255, 136, 0.8); box-shadow: inset 0 0 20px rgba(0, 255, 136, 0.1); }
+            100% { border-color: rgba(0, 255, 136, 0.2); }
+        }
+
+        @keyframes rotate-glow {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        @keyframes snap-in {
+            0% { opacity: 0; transform: scale(0.8) translateY(20px); }
+            70% { transform: scale(1.05) translateY(-5px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        @keyframes slide-up-fade {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes slide-in-right {
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        @keyframes ripple {
+            0% { transform: scale(0, 0); opacity: 0.5; }
+            100% { transform: scale(20, 20); opacity: 0; }
+        }
+        
+        @keyframes spin {
+            100% { transform: rotate(360deg); }
+        }
+        
+        @keyframes stroke-spin {
+            0% { stroke-dashoffset: 100; }
+            100% { stroke-dashoffset: 20; }
+        }
+        
+        @keyframes shine {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+
+        .error-toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(255, 51, 102, 0.9);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 8px;
+            box-shadow: 0 5px 15px rgba(255, 51, 102, 0.4);
+            transform: translateY(100px);
+            opacity: 0;
+            transition: all 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            z-index: 1000;
+        }
+
+        .error-toast.show {
+            transform: translateY(0);
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="particle-canvas"></canvas>
+
+    <header class="header">
+        <div class="logo-container">
+            <svg class="logo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                <circle cx="12" cy="12" r="3" fill="currentColor"></circle>
+            </svg>
+            <h1>E-Waste Classifier</h1>
+        </div>
+        <p class="subtitle">AI-powered electronic waste detection & sorting</p>
+    </header>
+    
+    <div class="container">
+        <!-- Classification Card -->
+        <div class="glass-card">
+            <div class="card-glow"></div>
+            <div class="card-content">
+                <h2>
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary-accent);"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                    Analyze Item
+                </h2>
+                
+                <div class="upload-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+                    <div id="upload-prompt">
+                        <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                            <polyline points="21 15 16 10 5 21"></polyline>
+                        </svg>
+                        <p style="color: var(--text-secondary); font-size: 0.95rem;">Drag & drop image here<br>or click to browse</p>
+                    </div>
+                    <input type="file" id="file-input" accept="image/*">
+                </div>
+
+                <div class="preview-container" id="preview-container">
+                    <img id="preview" class="preview-image" alt="Image preview">
+                    <button type="button" class="remove-btn" onclick="resetUpload(event)">Clear Selection</button>
+                </div>
+
+                <div class="progress-container" id="progress-container">
+                    <svg viewBox="0 0 36 36" class="circular-chart">
+                        <path class="circle-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+                        <path class="circle" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+                    </svg>
+                    <p style="margin-top: 15px; color: var(--primary-accent); font-weight: 600; letter-spacing: 1px; animation: pulse-glow 1.5s infinite alternate;">ANALYZING NEURAL NETWORK...</p>
+                </div>
+
+                <button id="classify-btn" class="btn-glow" disabled>
+                    Initiate Scan
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="11" y1="8" x2="11" y2="14"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
+                </button>
+                
+                <div class="result-section" id="result-section">
+                    <div class="result-header">
+                        <div>
+                            <div class="category-name" id="res-category">-</div>
+                            <div class="waste-badge" id="res-type">-</div>
+                        </div>
+                    </div>
+                    
+                    <div class="conf-wrapper">
+                        <div class="conf-header">
+                            <span>AI Confidence</span>
+                            <strong id="res-conf-text" style="color: var(--text-primary);">0%</strong>
+                        </div>
+                        <div class="conf-track">
+                            <div class="conf-fill" id="res-conf-bar"></div>
+                        </div>
+                    </div>
+
+                    <div class="disposal-tip" id="res-tip">
+                        <!-- Filled by JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Analytics Card -->
+        <div class="glass-card">
+            <div class="card-glow" style="animation-delay: -7.5s;"></div>
+            <div class="card-content">
+                <h2>
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--secondary-accent);"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+                    Global Analytics
+                </h2>
+                
+                <div>
+                    <div class="total-counter" id="total-count">0</div>
+                    <span class="total-label">Items Classified Globally</span>
+                </div>
+                
+                <div class="chart-container" id="analytics-chart">
+                    <!-- Bars injected here -->
+                    <div style="text-align: center; color: var(--text-secondary); padding: 2rem;">Initializing data...</div>
+                </div>
+                
+                <button onclick="loadAnalytics()" class="btn-outline">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="23 4 23 10 17 10"></polyline>
+                        <polyline points="1 20 1 14 7 14"></polyline>
+                        <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                    </svg>
+                    Sync Live Data
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="error-toast" id="error-toast">Error connecting to server.</div>
+
+    <script>
+        // Data mappings for UI
+        const typeColors = {
+            "Hazardous Waste": "var(--cat-hazardous)",
+            "Computer Component": "var(--cat-component)",
+            "Large Appliance": "var(--cat-appliance)",
+            "Computing Device": "var(--cat-electronics)",
+            "Computer Peripheral": "var(--cat-electronics)",
+            "Mobile Device": "var(--cat-electronics)",
+            "Display Device": "var(--cat-electronics)",
+            "Office Equipment": "var(--cat-appliance)",
+            "Lighting": "var(--cat-appliance)",
+            "General E-Waste": "var(--cat-general)",
+            "Electronic Waste": "var(--cat-general)",
+            "Unknown": "var(--text-secondary)"
+        };
+
+        const tips = {
+            "Hazardous Waste": "⚠️ WARNING: Contains toxic materials. Take to certified hazardous waste facility.",
+            "Computer Component": "♻️ Contains precious metals. Suitable for specialized electronics recycling.",
+            "Large Appliance": "🚚 Schedule a bulky item pickup with your local waste management.",
+            "General E-Waste": "🔋 Drop off at local e-waste collection points.",
+            "Computing Device": "💾 Ensure data is wiped before recycling or donating.",
+            "Computer Peripheral": "🔌 Bundle cords and cables. Drop at local electronics retailer.",
+            "Mobile Device": "📱 Reset to factory settings and drop off at carrier store or recycler.",
+            "Display Device": "📺 Contains hazardous glass/chemicals. DO NOT break. Take to e-waste center.",
+            "Office Equipment": "🖨️ Remove ink/toner cartridges before recycling.",
+            "Lighting": "💡 Fluorescent bulbs require special disposal. Check local hardware stores.",
+            "Unknown": "🔍 Item unrecognized. Please verify carefully before disposal."
+        };
+
+        // DOM Elements
+        const dropZone = document.getElementById('drop-zone');
+        const uploadPrompt = document.getElementById('upload-prompt');
+        const fileInput = document.getElementById('file-input');
+        const previewContainer = document.getElementById('preview-container');
+        const preview = document.getElementById('preview');
+        const classifyBtn = document.getElementById('classify-btn');
+        const progressContainer = document.getElementById('progress-container');
+        const resultSection = document.getElementById('result-section');
+        const chartContainer = document.getElementById('analytics-chart');
+        const errorToast = document.getElementById('error-toast');
+        const totalCountEl = document.getElementById('total-count');
+
+        let currentFile = null;
+
+        // File Selection Logic
+        fileInput.addEventListener('change', handleFile);
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            if (e.dataTransfer.files.length) {
+                fileInput.files = e.dataTransfer.files;
+                handleFile({target: fileInput});
+            }
+        });
+
+        function handleFile(e) {
+            if (e.target.files.length === 0) return;
+            currentFile = e.target.files[0];
+            
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                preview.src = event.target.result;
+                previewContainer.style.display = 'flex';
+                dropZone.style.display = 'none';
+                classifyBtn.disabled = false;
+                resultSection.style.display = 'none';
+                
+                // Reset bars
+                document.getElementById('res-conf-bar').style.width = '0%';
+            };
+            reader.readAsDataURL(currentFile);
+        }
+
+        function resetUpload(e) {
+            e.stopPropagation();
+            currentFile = null;
+            fileInput.value = '';
+            previewContainer.style.display = 'none';
+            dropZone.style.display = 'block';
+            classifyBtn.disabled = true;
+            resultSection.style.display = 'none';
+        }
+
+        function showError(msg) {
+            errorToast.textContent = msg;
+            errorToast.classList.add('show');
+            setTimeout(() => errorToast.classList.remove('show'), 4000);
+        }
+
+        // Ticker animation
+        function animateValue(obj, start, end, duration) {
+            let startTimestamp = null;
+            const step = (timestamp) => {
+                if (!startTimestamp) startTimestamp = timestamp;
+                const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+                // easeOutQuad
+                const easeOut = progress * (2 - progress);
+                obj.innerHTML = Math.floor(easeOut * (end - start) + start).toLocaleString();
+                if (progress < 1) {
+                    window.requestAnimationFrame(step);
+                }
+            };
+            window.requestAnimationFrame(step);
+        }
+
+        function wasteType(label) {
+            const map = {
+                'Mobile':'Mobile Device','Laptop':'Computing Device','Television':'Display Device',
+                'Battery':'Hazardous Waste','PCB':'Computer Component','Microchip-IC':'Computer Component',
+                'Microwave':'Large Appliance','Refrigerator':'Large Appliance','Washing Machine':'Large Appliance',
+                'Air-Conditioner':'Large Appliance','Printer':'Office Equipment','Keyboard':'Computer Peripheral',
+                'Mouse':'Computer Peripheral','Resistor':'Computer Component','transistor':'Computer Component',
+                'light bulbs':'Lighting','heat-sink':'Computer Component','Passive-Component':'Computer Component'
+            };
+            return map[label] || 'General E-Waste';
+        }
+
+        // Classification API Call
+        classifyBtn.addEventListener('click', async () => {
+            if (!currentFile) return;
+            
+            classifyBtn.style.display = 'none';
+            progressContainer.style.display = 'flex';
+            resultSection.style.display = 'none';
+
+            const formData = new FormData();
+            formData.append('image', currentFile);
+
+            try {
+                const response = await fetch('/classify', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Failed to classify');
+
+                // UI Updates for result
+                document.getElementById('res-category').textContent = data.category;
+                
+                const typeEl = document.getElementById('res-type');
+                const calculatedType = data.waste_type || wasteType(data.category);
+                typeEl.textContent = calculatedType;
+                
+                // Set color theme based on waste type
+                const color = typeColors[calculatedType] || typeColors["Unknown"];
+                typeEl.style.backgroundColor = `${color}33`; // 20% opacity background
+                typeEl.style.color = color;
+                typeEl.style.border = `1px solid ${color}80`;
+                
+                document.getElementById('res-tip').innerHTML = tips[calculatedType] || tips["Unknown"];
+                
+                const confPercent = (data.confidence * 100).toFixed(1);
+                document.getElementById('res-conf-text').textContent = confPercent + '%';
+                
+                // Swap back UI
+                progressContainer.style.display = 'none';
+                classifyBtn.style.display = 'flex';
+                classifyBtn.textContent = 'Scan Another Item';
+                resultSection.style.display = 'block';
+                
+                // Animate bar
+                setTimeout(() => {
+                    document.getElementById('res-conf-bar').style.width = confPercent + '%';
+                }, 100);
+
+                // Refresh Analytics
+                setTimeout(loadAnalytics, 1500);
+            } catch (err) {
+                progressContainer.style.display = 'none';
+                classifyBtn.style.display = 'flex';
+                showError(err.message);
+            }
+        });
+
+        // Analytics API Call
+        async function loadAnalytics() {
+            try {
+                const response = await fetch('/analytics').catch(() => ({ ok: false }));
+                if (!response.ok) throw new Error('Failed to load analytics');
+                
+                const data = await response.json();
+                chartContainer.innerHTML = '';
+                
+                if (data.length === 0) {
+                    chartContainer.innerHTML = '<div style="text-align: center; color: var(--text-secondary);">No classifications yet.</div>';
+                    return;
+                }
+                
+                // Calculate total and max for scaling
+                const total = data.reduce((sum, item) => sum + item.count, 0);
+                const maxCount = Math.max(...data.map(i => i.count));
+                
+                // Update total counter
+                const currentTotal = parseInt(totalCountEl.textContent.replace(/,/g, '')) || 0;
+                animateValue(totalCountEl, currentTotal, total, 1000);
+                
+                // Colors for bars to cycle through
+                const barColors = [
+                    'var(--primary-accent)', 
+                    'var(--secondary-accent)', 
+                    '#bb86fc', 
+                    '#ff9900', 
+                    '#ff3366', 
+                    '#facc15'
+                ];
+                
+                data.forEach((item, index) => {
+                    const pct = Math.round((item.count / total) * 100);
+                    const barWidth = Math.max((item.count / maxCount) * 100, 2); // min 2% width
+                    const color = barColors[index % barColors.length];
+                    
+                    const row = document.createElement('div');
+                    row.className = 'bar-row';
+                    row.style.animationDelay = `${index * 0.1}s`;
+                    
+                    row.innerHTML = `
+                        <div class="bar-header">
+                            <span style="color: #fff;">${item.category}</span>
+                            <span class="bar-count">${item.count} <span style="font-size:0.8em; opacity:0.6;">(${pct}%)</span></span>
+                        </div>
+                        <div class="bar-track">
+                            <div class="bar-fill" style="width: 0%; background: ${color}; box-shadow: 0 0 10px ${color}80;"></div>
+                        </div>
+                    `;
+                    
+                    chartContainer.appendChild(row);
+                    
+                    // Trigger reflow and animate
+                    setTimeout(() => {
+                        row.querySelector('.bar-fill').style.width = `${barWidth}%`;
+                    }, 50 + (index * 100));
+                });
+                
+            } catch (err) {
+                console.error(err);
+                if(chartContainer.innerHTML.includes('Initializing')) {
+                    chartContainer.innerHTML = '<div style="text-align: center; color: var(--error-color);">Analytics unavailable</div>';
+                }
+            }
+        }
+
+        // Particle System Background
+        const canvas = document.getElementById('particle-canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        
+        window.addEventListener('resize', resize);
+        resize();
+
+        class Particle {
+            constructor() {
+                this.reset();
+                this.y = Math.random() * canvas.height;
+            }
+            
+            reset() {
+                this.x = Math.random() * canvas.width;
+                this.y = canvas.height + 10;
+                this.size = Math.random() * 2 + 0.5;
+                this.speed = Math.random() * 0.5 + 0.1;
+                this.opacity = Math.random() * 0.4 + 0.1;
+            }
+            
+            update() {
+                this.y -= this.speed;
+                if (this.y < -10) this.reset();
+            }
+            
+            draw() {
+                ctx.fillStyle = `rgba(0, 255, 136, ${this.opacity})`;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        for (let i = 0; i < 50; i++) particles.push(new Particle());
+
+        function animateParticles() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            particles.forEach(p => {
+                p.update();
+                p.draw();
+            });
+            requestAnimationFrame(animateParticles);
+        }
+        
+        animateParticles();
+        window.onload = loadAnalytics;
+    </script>
+</body>
+</html>
